@@ -2,7 +2,7 @@
 
 > An AI-powered legal document analysis platform that helps users understand, analyze, compare, and query legal documents using evidence-based document intelligence.
 
-🔗 **Live Demo:** https://inter-major-project-legal-document.onrender.com/
+🔗 **Live Demo:** https://inter-major-project-legal-document.onrender.com
 
 ---
 
