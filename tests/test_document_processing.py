@@ -4,7 +4,7 @@ import pytest
 from docx import Document
 
 from app.document_processing.chunk import chunk_document
-from app.document_processing.extract import extract_document, validate_upload
+from app.document_processing.extract import clean_text, extract_document, validate_upload
 
 
 def test_rejects_unsupported_and_invalid_files():
@@ -41,3 +41,7 @@ def test_extracts_docx_paragraphs_tables_and_chunks():
 def test_empty_document_text_fails_validation():
     with pytest.raises(ValueError):
         extract_document("empty.docx", b"PKinvalid")
+
+
+def test_clean_text_normalizes_nulls_tabs_and_newlines():
+    assert clean_text("alpha\x00\t beta  \n gamma") == "alpha beta\ngamma"
