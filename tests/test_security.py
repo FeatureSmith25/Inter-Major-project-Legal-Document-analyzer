@@ -8,7 +8,8 @@ from app.api.security import current_user
 
 def test_bearer_tokens_resolve_separate_document_owners(monkeypatch):
     monkeypatch.setattr("app.api.security.get_settings", lambda: SimpleNamespace(
-        user_tokens_json='{"alpha-token":"user-a","beta-token":"user-b"}'
+        user_tokens_json='{"alpha-token":"user-a","beta-token":"user-b"}',
+        allow_local_auth=False,
     ))
     assert current_user("Bearer alpha-token") == "user-a"
     assert current_user("Bearer beta-token") == "user-b"
@@ -17,9 +18,27 @@ def test_bearer_tokens_resolve_separate_document_owners(monkeypatch):
     assert error.value.status_code == 401
 
 
-def test_local_mode_has_single_local_owner(monkeypatch):
-    monkeypatch.setattr("app.api.security.get_settings", lambda: SimpleNamespace(user_tokens_json=""))
+def test_local_mode_requires_explicit_opt_in(monkeypatch):
+    monkeypatch.setattr("app.api.security.get_settings", lambda: SimpleNamespace(
+        user_tokens_json="", allow_local_auth=False
+    ))
+    with pytest.raises(HTTPException) as error:
+        current_user(None)
+    assert error.value.status_code == 503
+
+    monkeypatch.setattr("app.api.security.get_settings", lambda: SimpleNamespace(
+        user_tokens_json="", allow_local_auth=True
+    ))
     assert current_user(None) == "local"
+
+
+def test_empty_token_map_fails_closed(monkeypatch):
+    monkeypatch.setattr("app.api.security.get_settings", lambda: SimpleNamespace(
+        user_tokens_json="{}", allow_local_auth=True
+    ))
+    with pytest.raises(HTTPException) as error:
+        current_user(None)
+    assert error.value.status_code == 503
 
 
 def test_api_hides_one_users_document_from_another(monkeypatch):
@@ -29,7 +48,8 @@ def test_api_hides_one_users_document_from_another(monkeypatch):
     from app.main import app
 
     monkeypatch.setattr("app.api.security.get_settings", lambda: SimpleNamespace(
-        user_tokens_json='{"owner-token":"owner-a","other-token":"owner-b"}'
+        user_tokens_json='{"owner-token":"owner-a","other-token":"owner-b"}',
+        allow_local_auth=False,
     ))
     doc = Document()
     doc.add_paragraph("This agreement starts on January 1, 2025.")
