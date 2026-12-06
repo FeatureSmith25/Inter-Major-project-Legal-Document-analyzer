@@ -76,11 +76,11 @@ def extract_document(name: str, content: bytes) -> DocumentText:
     blocks = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
     for table_number, table in enumerate(doc.tables, start=1):
         for row in table.rows:
-            cells = [cell.text.strip().replace("\\n", " ") for cell in row.cells]
+            cells = [cell.text.strip().replace("\n", " ") for cell in row.cells]
             cells = [cell for cell in cells if cell]
             if cells:
                 blocks.append(f"Table {table_number}: " + " | ".join(cells))
-    text = "\\n".join(blocks)
+    text = "\n".join(blocks)
     if not text.strip():
         raise ValueError("No text could be extracted from this DOCX document.")
     return DocumentText(
@@ -94,7 +94,7 @@ def extract_document(name: str, content: bytes) -> DocumentText:
 
 
 def clean_text(text: str) -> str:
-    text = text.replace("\\x00", " ")
-    text = re.sub(r"[\\t\\f\\v]+", " ", text)
-    text = re.sub(r" *\\n *", "\\n", text)
+    text = text.replace("\x00", " ")
+    text = re.sub(r"[\t\f\v]+", " ", text)
+    text = re.sub(r" *\n *", "\n", text)
     return re.sub(r" {2,}", " ", text).strip()
