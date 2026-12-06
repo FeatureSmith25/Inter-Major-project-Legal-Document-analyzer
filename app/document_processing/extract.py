@@ -31,13 +31,17 @@ def _ocr_page(page: fitz.Page) -> str:
     try:
         import pytesseract
         from PIL import Image
-        import io
     except ImportError as exc:
         raise RuntimeError("OCR is enabled, but pytesseract and Pillow are not installed.") from exc
     if settings.tesseract_cmd:
         pytesseract.pytesseract.tesseract_cmd = settings.tesseract_cmd
-    pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
-    return pytesseract.image_to_string(Image.open(io.BytesIO(pix.tobytes("png"))))
+    try:
+        pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+        return pytesseract.image_to_string(Image.open(io.BytesIO(pix.tobytes("png"))))
+    except Exception as exc:
+        raise RuntimeError(
+            "OCR could not run. Install the Tesseract OCR system binary and verify TESSERACT_CMD if it is in a custom location."
+        ) from exc
 
 
 def extract_document(name: str, content: bytes) -> DocumentText:
@@ -53,9 +57,13 @@ def extract_document(name: str, content: bytes) -> DocumentText:
                         text = _ocr_page(page).strip()
                     pages.append(PageText(number, text))
                 metadata = {str(k): str(v) for k, v in (pdf.metadata or {}).items() if v}
+        except RuntimeError:
+            raise
         except Exception as exc:
             raise ValueError("The PDF could not be read. Check that it is valid and not encrypted.") from exc
         if not any(page.text for page in pages):
+            if get_settings().ocr_enabled:
+                raise ValueError("No text could be extracted. The PDF may be blank or its scanned pages may be unreadable.")
             raise ValueError("No text could be extracted. Enable OCR for scanned PDFs and install Tesseract.")
         return DocumentText(name, pages, metadata)
 
@@ -63,11 +71,26 @@ def extract_document(name: str, content: bytes) -> DocumentText:
         doc = Document(io.BytesIO(content))
     except Exception as exc:
         raise ValueError("The DOCX document could not be opened or is damaged.") from exc
-    # DOCX has no stable page geometry; paragraph index is retained as the source locator.
-    text = "\n".join(p.text for p in doc.paragraphs if p.text.strip())
+
+    # Include table cell text as well as paragraphs; legal obligations are often tabular.
+    blocks = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+    for table_number, table in enumerate(doc.tables, start=1):
+        for row in table.rows:
+            cells = [cell.text.strip().replace("\n", " ") for cell in row.cells]
+            cells = [cell for cell in cells if cell]
+            if cells:
+                blocks.append(f"Table {table_number}: " + " | ".join(cells))
+    text = "\n".join(blocks)
     if not text.strip():
         raise ValueError("No text could be extracted from this DOCX document.")
-    return DocumentText(name, [PageText(1, text)], {"title": doc.core_properties.title or ""})
+    return DocumentText(
+        name,
+        [PageText(1, text)],
+        {
+            "title": doc.core_properties.title or "",
+            "locator_note": "DOCX pagination is not stable; page 1 is a document-level locator, not a physical page number.",
+        },
+    )
 
 
 def clean_text(text: str) -> str:

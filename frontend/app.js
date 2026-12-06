@@ -44,7 +44,9 @@ function fileBadge(name) {
 }
 
 function sourceLine(item) {
-  const location = [item.document, item.page ? `page ${item.page}` : "", item.section || (item.clause ? `clause ${item.clause}` : "")].filter(Boolean).join(" · ");
+  const isDocx = String(item.document || "").toLowerCase().endsWith(".docx");
+  const page = isDocx ? "document-level locator" : (item.page ? `page ${item.page}` : "");
+  const location = [item.document, page, item.section || (item.clause ? `clause ${item.clause}` : "")].filter(Boolean).join(" · ");
   return `<div class="evidence-meta">${esc(location || "Source")}</div>`;
 }
 
@@ -226,7 +228,8 @@ function appendMessage(role, text, citations = [], mode = "", notice = "") {
     citations.forEach(citation => {
       const chip = document.createElement("span");
       chip.className = "citation-chip";
-      chip.textContent = [citation.document, citation.page ? `p. ${citation.page}` : "", citation.section || citation.clause || ""].filter(Boolean).join(" · ");
+      const isDocx = String(citation.document || "").toLowerCase().endsWith(".docx");
+      chip.textContent = [citation.document, isDocx ? "document-level locator" : (citation.page ? `p. ${citation.page}` : ""), citation.section || citation.clause || ""].filter(Boolean).join(" · ");
       list.append(chip);
     });
     article.append(list);
@@ -284,7 +287,7 @@ async function compareFiles() {
   try {
     const result = await api("/compare", { method: "POST", body });
     const target = $("#compare-results");
-    target.innerHTML = result.changes.length ? result.changes.map(item => `<article class="change-card"><div class="change-heading"><span class="change-label">${esc(item.category)}</span>${esc(item.change)}</div><div class="change-columns"><div class="change-column"><strong>OLD · ${esc(item.source[0]?.document || fileA.name)}${item.source[0]?.page ? ` · PAGE ${esc(item.source[0].page)}` : ""}</strong><p>${esc(item.old || "No matching text")}</p></div><div class="change-column"><strong>NEW · ${esc(item.source[1]?.document || fileB.name)}${item.source[1]?.page ? ` · PAGE ${esc(item.source[1].page)}` : ""}</strong><p>${esc(item.new || "No matching text")}</p></div></div></article>`).join("") : emptyPanel("No text changes were detected.");
+    target.innerHTML = result.changes.length ? result.changes.map(item => `<article class="change-card"><div class="change-heading"><span class="change-label">${esc(item.category)}</span>${esc(item.change)}</div><div class="change-columns"><div class="change-column"><strong>OLD · ${esc(item.source[0]?.document || fileA.name)}${item.source[0]?.page && !String(item.source[0]?.document || "").toLowerCase().endsWith(".docx") ? ` · PAGE ${esc(item.source[0].page)}` : ""}</strong><p>${esc(item.old || "No matching text")}</p></div><div class="change-column"><strong>NEW · ${esc(item.source[1]?.document || fileB.name)}${item.source[1]?.page && !String(item.source[1]?.document || "").toLowerCase().endsWith(".docx") ? ` · PAGE ${esc(item.source[1].page)}` : ""}</strong><p>${esc(item.new || "No matching text")}</p></div></div></article>`).join("") : emptyPanel("No text changes were detected.");
     toast(`${result.changes.length} text change${result.changes.length === 1 ? "" : "s"} found.`, "success");
   } catch (error) {
     toast(error.message, "error");
